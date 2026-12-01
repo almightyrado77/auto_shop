@@ -169,13 +169,13 @@ def create_order(user_id, contact_name, contact_email, token,
                 cur.execute(
                     "INSERT INTO part_requests (order_id, user_id, contact_name, "
                     "contact_email, contact_phone, car_make, car_model, car_year, "
-                    "vin, description) "
-                    "VALUES (:1, :2, :3, :4, :5, :6, :7, :8, :9, :10)",
+                    "vin, part_number, description) "
+                    "VALUES (:1, :2, :3, :4, :5, :6, :7, :8, :9, :10, :11)",
                     [
                         order_id, user_id, contact_name, contact_email, phone,
                         part_request["make"], part_request["model"],
                         part_request["year"], part_request["vin"],
-                        part_request["description"],
+                        part_request["part_number"], part_request["description"],
                     ],
                 )
 
@@ -206,13 +206,13 @@ def get_order_by_token(token):
             }
 
             cur.execute(
-                "SELECT p.name, oi.quantity, oi.unit_price "
-                "FROM order_items oi JOIN products p ON p.id = oi.product_id "
-                "WHERE oi.order_id = :1 ORDER BY oi.id",
+                "SELECT car_make, car_model, car_year, part_number, description "
+                "FROM part_requests WHERE order_id = :1 ORDER BY id",
                 [order["id"]],
             )
-            order["items"] = [
-                {"name": r[0], "quantity": r[1], "unit_price": r[2]}
+            order["part_requests"] = [
+                {"make": r[0], "model": r[1], "year": r[2],
+                 "part_number": r[3], "description": r[4]}
                 for r in cur.fetchall()
             ]
 
@@ -226,3 +226,19 @@ def get_order_by_token(token):
                 for r in cur.fetchall()
             ]
             return order
+
+def create_part_request(user_id, contact_name, contact_email, contact_phone, data):
+    with get_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "INSERT INTO part_requests (order_id, user_id, contact_name, "
+                "contact_email, contact_phone, car_make, car_model, car_year, "
+                "vin, part_number, description) "
+                "VALUES (NULL, :1, :2, :3, :4, :5, :6, :7, :8, :9, :10)",
+                [
+                    user_id, contact_name, contact_email, contact_phone,
+                    data["make"], data["model"], data["year"], data["vin"],
+                    data["part_number"], data["description"],
+                ],
+            )
+        conn.commit()

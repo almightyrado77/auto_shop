@@ -65,8 +65,11 @@
         <label>VIN (по желание, 17 символа)
             <input type="text" name="vin" value="{{ form.get('vin', '') }}" maxlength="17">
         </label>
-        <label>Коя част търсиш?
-            <textarea name="part_description" rows="3" maxlength="2000">{{ form.get('part_description', '') }}</textarea>
+        <label>Номер на частта (по желание)
+        <input type="text" name="part_number" value="{{ form.get('part_number', '') }}" maxlength="50">
+        </label>
+        <label>Описание (по желание, ако си въвел номер)
+            <textarea name="part_description" rows="4" maxlength="2000">{{ form.get('part_description', '') }}</textarea>
         </label>
     </fieldset>
 

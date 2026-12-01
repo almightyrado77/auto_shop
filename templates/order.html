@@ -27,7 +27,11 @@
 {% if order.part_requests %}
 <h2>Заявка за авточаст</h2>
 {% for r in order.part_requests %}
-    <p>{{ r.make }} {{ r.model }}{% if r.year %} ({{ r.year }}){% endif %}: {{ r.description }}</p>
+    <p>
+        {{ r.make }} {{ r.model }}{% if r.year %} ({{ r.year }}){% endif %}:
+        {% if r.part_number %}№ {{ r.part_number }}{% endif %}
+        {% if r.description %}{{ r.description }}{% endif %}
+    </p>
 {% endfor %}
 <p>Ще се свържем с теб, когато намерим частта.</p>
 {% endif %}

@@ -61,7 +61,10 @@ CREATE TABLE IF NOT EXISTS part_requests (
     car_model     VARCHAR2(50) NOT NULL,
     car_year      NUMBER(4),
     vin           VARCHAR2(17),
-    description   VARCHAR2(2000) NOT NULL,
+    part_number   VARCHAR2(50),
+    description   VARCHAR2(2000),
     status        VARCHAR2(20) DEFAULT 'new' NOT NULL,
-    created_at    TIMESTAMP DEFAULT SYSTIMESTAMP NOT NULL
+    created_at    TIMESTAMP DEFAULT SYSTIMESTAMP NOT NULL,
+    CONSTRAINT part_requests_content_ck
+        CHECK (part_number IS NOT NULL OR description IS NOT NULL)
 )

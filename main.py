@@ -8,6 +8,7 @@ from flask import (Flask, abort, redirect, render_template, request,
 from flask_wtf.csrf import CSRFProtect
 from werkzeug.security import check_password_hash, generate_password_hash
 
+from validation import has_meaningful_text, looks_like_part_number
 import repository
 from cart import build_cart
 
@@ -28,6 +29,46 @@ def login_required(view):
             return redirect(url_for("login"))
         return view(*args, **kwargs)
     return wrapped
+
+def parse_part_request(form):
+    """Чете и проверява данните за заявка за част. Връща (данни, грешки)."""
+    errors = []
+    make = form.get("car_make", "").strip()
+    model = form.get("car_model", "").strip()
+    year = form.get("car_year", type=int)
+    vin = form.get("vin", "").strip().upper() or None
+    part_number = form.get("part_number", "").strip().upper()
+    description = form.get("part_description", "").strip()
+
+    if not make or len(make) > 50 or not has_meaningful_text(make, min_letters=2):
+        errors.append("Въведи марка на автомобила (до 50 символа).")
+    if not model or len(model) > 50:
+        errors.append("Въведи модел на автомобила (до 50 символа).")
+    if year is not None and not 1950 <= year <= 2100:
+        errors.append("Годината на автомобила не е валидна.")
+    if vin and not (len(vin) == 17 and vin.isalnum()):
+        errors.append("VIN номерът е с 17 букви и цифри.")
+
+    if part_number and (len(part_number) > 50 or not looks_like_part_number(part_number)):
+        errors.append("Номерът на частта не изглежда валиден (например 1K0615301AA или 04465-02220).")
+
+    if description:
+        if len(description) > 2000:
+            errors.append("Описанието е твърде дълго (до 2000 символа).")
+        elif not has_meaningful_text(description):
+            errors.append(
+                "Опиши частта с думи, например „предни накладки“. "
+                "Ако знаеш каталожния номер, въведи го в полето „Номер на частта“."
+            )
+    elif not part_number:
+        errors.append("Опиши частта или въведи нейния номер.")
+
+    data = {
+        "make": make, "model": model, "year": year, "vin": vin,
+        "part_number": part_number or None,
+        "description": description or None,
+    }
+    return data, errors
 
 @app.context_processor
 def inject_cart_count():
@@ -207,10 +248,10 @@ def checkout():
         if not 5 <= len(description) <= 2000:
             errors.append("Опиши търсената част (5-2000 символа).")
 
-        part_request = {
-            "make": make, "model": model, "year": year,
-            "vin": vin, "description": description,
-        }
+        part_request = None
+        if request.form.get("want_part"):
+            part_request, part_errors = parse_part_request(request.form)
+            errors.extend(part_errors)
 
     if not errors:
         token = secrets.token_urlsafe(32)
@@ -243,6 +284,40 @@ def order_done(token):
         abort(404)
     return render_template("order.html", order=order)
 
+@app.route("/part-request", methods=["GET", "POST"])
+def part_request_page():
+    if request.method == "GET":
+        return render_template("part_request.html", errors=[], form={})
+
+    errors = []
+    name = request.form.get("contact_name", "").strip()
+    email = request.form.get("contact_email", "").strip().lower()
+    phone = request.form.get("contact_phone", "").strip() or None
+
+    if not 2 <= len(name) <= 100:
+        errors.append("Въведи име (2-100 символа).")
+    if "@" not in email or len(email) > 255:
+        errors.append("Въведи валиден имейл, за да можем да ти отговорим.")
+    if phone and len(phone) > 30:
+        errors.append("Телефонът е твърде дълъг.")
+
+    data, part_errors = parse_part_request(request.form)
+    errors.extend(part_errors)
+
+    if errors:
+        return render_template("part_request.html", errors=errors, form=request.form)
+
+    repository.create_part_request(session.get("user_id"), name, email, phone, data)
+    return redirect(url_for("part_request_sent"))
+
+
+@app.get("/part-request/sent")
+def part_request_sent():
+    return render_template("part_request_sent.html")
+
+@app.errorhandler(404)
+def not_found(error):
+    return render_template("404.html"), 404
 
 if __name__ == "__main__":
     app.run(debug=True)
