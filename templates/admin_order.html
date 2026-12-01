@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+
+{% block title %}Поръчка №{{ order.id }}{% endblock %}
+
+{% block content %}
+<p><a href="{{ url_for('admin_orders') }}">&larr; Всички поръчки</a></p>
+<h1>Поръчка №{{ order.id }}</h1>
+
+<p>Дата: {{ order.created_at.strftime('%d.%m.%Y %H:%M') }}</p>
+<p>Клиент: {{ order.contact_name }}, {{ order.contact_email }}</p>
+<p>Телефон: {{ order.phone }}</p>
+<p>Адрес: {{ order.address }}</p>
+
+<form method="post" action="{{ url_for('admin_order_status', order_id=order.id) }}" class="inline">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label>Статус
+        <select name="status">
+            {% for s in statuses %}
+            <option value="{{ s }}" {% if s == order.status %}selected{% endif %}>{{ s|status_bg }}</option>
+            {% endfor %}
+        </select>
+    </label>
+    <button type="submit">Запази</button>
+</form>
+
+<table class="cart">
+    <tr><th>Продукт</th><th>Количество</th><th>Цена</th></tr>
+    {% for line in order.lines %}
+    <tr>
+        <td>{{ line.name }}</td>
+        <td>{{ line.quantity }}</td>
+        <td>{{ "%.2f"|format(line.unit_price) }} €</td>
+    </tr>
+    {% endfor %}
+</table>
+<p class="total">Общо: {{ "%.2f"|format(order.total) }} €</p>
+
+{% if order.part_requests %}
+<h2>Заявка за авточаст</h2>
+{% for r in order.part_requests %}
+    <p>
+        {{ r.make }} {{ r.model }}{% if r.year %} ({{ r.year }}){% endif %}
+        {% if r.vin %}, VIN {{ r.vin }}{% endif %}:
+        {% if r.part_number %}№ {{ r.part_number }}{% endif %}
+        {% if r.description %}{{ r.description }}{% endif %}
+    </p>
+{% endfor %}
+{% endif %}
+{% endblock %}

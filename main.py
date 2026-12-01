@@ -30,6 +30,35 @@ def login_required(view):
         return view(*args, **kwargs)
     return wrapped
 
+def admin_required(view):
+    @wraps(view)
+    def wrapped(*args, **kwargs):
+        user_id = session.get("user_id")
+        if not user_id:
+            return redirect(url_for("login"))
+        if not repository.is_admin(user_id):
+            abort(404)
+        return view(*args, **kwargs)
+    return wrapped
+
+STATUS_LABELS = {
+    "new": "Нова",
+    "in_progress": "В обработка",
+    "shipped": "Изпратена",
+    "done": "Завършена",
+    "cancelled": "Отказана",
+    "found": "Намерена",
+    "rejected": "Отхвърлена",
+}
+
+ORDER_STATUSES = ["new", "in_progress", "shipped", "done", "cancelled"]
+REQUEST_STATUSES = ["new", "in_progress", "found", "rejected"]
+
+
+@app.template_filter("status_bg")
+def status_bg(value):
+    return STATUS_LABELS.get(value, value)
+
 def parse_part_request(form):
     """Чете и проверява данните за заявка за част. Връща (данни, грешки)."""
     errors = []
@@ -187,6 +216,7 @@ def login():
             session["user_id"] = user["id"]
             session["user_name"] = user["name"]
             session["user_email"] = user["email"]
+            session["is_admin"] = repository.is_admin(user["id"])
             return redirect(url_for("home"))
         error = "Грешен имейл или парола."
 
@@ -198,6 +228,7 @@ def logout():
     session.pop("user_id", None)
     session.pop("user_name", None)
     session.pop("user_email", None)
+    session.pop("is_admin", None)
     return redirect(url_for("home"))
 
 @app.route("/checkout", methods=["GET", "POST"])
@@ -314,6 +345,58 @@ def part_request_page():
 @app.get("/part-request/sent")
 def part_request_sent():
     return render_template("part_request_sent.html")
+
+@app.get("/admin/orders")
+@admin_required
+def admin_orders():
+    return render_template("admin_orders.html", orders=repository.get_all_orders())
+
+
+@app.get("/admin/orders/<int:order_id>")
+@admin_required
+def admin_order(order_id):
+    order = repository.get_order_admin(order_id)
+    if order is None:
+        abort(404)
+    return render_template("admin_order.html", order=order, statuses=ORDER_STATUSES)
+
+
+@app.post("/admin/orders/<int:order_id>/status")
+@admin_required
+def admin_order_status(order_id):
+    status = request.form.get("status")
+    if status not in ORDER_STATUSES:
+        abort(400)
+    if repository.set_order_status(order_id, status) == 0:
+        abort(404)
+    return redirect(url_for("admin_order", order_id=order_id))
+
+
+@app.get("/admin/requests")
+@admin_required
+def admin_requests():
+    return render_template(
+        "admin_requests.html",
+        requests=repository.get_part_requests(),
+        statuses=REQUEST_STATUSES,
+    )
+
+
+@app.post("/admin/requests/<int:request_id>/status")
+@admin_required
+def admin_request_status(request_id):
+    status = request.form.get("status")
+    if status not in REQUEST_STATUSES:
+        abort(400)
+    if repository.set_part_request_status(request_id, status) == 0:
+        abort(404)
+    return redirect(url_for("admin_requests"))
+
+@app.get("/orders")
+@login_required
+def my_orders():
+    orders = repository.get_orders_for_user(session["user_id"])
+    return render_template("orders.html", orders=orders)
 
 @app.errorhandler(404)
 def not_found(error):

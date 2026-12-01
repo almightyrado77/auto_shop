@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+
+{% block title %}Моите поръчки{% endblock %}
+
+{% block content %}
+<h1>Моите поръчки</h1>
+
+{% if orders %}
+<table class="cart">
+    <tr>
+        <th>№</th>
+        <th>Дата</th>
+        <th>Статус</th>
+        <th>Сума</th>
+        <th></th>
+    </tr>
+    {% for o in orders %}
+    <tr>
+        <td>{{ o.id }}</td>
+        <td>{{ o.created_at.strftime('%d.%m.%Y %H:%M') }}</td>
+        <td>{{ o.status|status_bg }}</td>
+        <td>{{ "%.2f"|format(o.total) }} €</td>
+        <td><a href="{{ url_for('order_done', token=o.token) }}">Виж</a></td>
+    </tr>
+    {% endfor %}
+</table>
+{% else %}
+<p>Още нямаш поръчки.</p>
+<p><a href="/">Към каталога</a></p>
+{% endif %}
+{% endblock %}

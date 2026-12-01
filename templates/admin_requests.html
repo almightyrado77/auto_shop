@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+
+{% block title %}Заявки за части{% endblock %}
+
+{% block content %}
+<h1>Заявки за части</h1>
+<p><a href="{{ url_for('admin_orders') }}">Поръчки</a></p>
+
+{% for r in requests %}
+<article class="product">
+    <h3>
+        {{ r.make }} {{ r.model }}{% if r.year %} ({{ r.year }}){% endif %}
+    </h3>
+    <p>
+        {% if r.part_number %}Номер: {{ r.part_number }}<br>{% endif %}
+        {% if r.description %}{{ r.description }}<br>{% endif %}
+        {% if r.vin %}VIN: {{ r.vin }}<br>{% endif %}
+    </p>
+    <p class="category">
+        {{ r.contact_name }}, {{ r.contact_email }}{% if r.contact_phone %}, {{ r.contact_phone }}{% endif %}<br>
+        {{ r.created_at.strftime('%d.%m.%Y %H:%M') }}
+        {% if r.order_id %}
+            , към <a href="{{ url_for('admin_order', order_id=r.order_id) }}">поръчка №{{ r.order_id }}</a>
+        {% endif %}
+    </p>
+    <form method="post" action="{{ url_for('admin_request_status', request_id=r.id) }}" class="inline">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <select name="status">
+            {% for s in statuses %}
+            <option value="{{ s }}" {% if s == r.status %}selected{% endif %}>{{ s|status_bg }}</option>
+            {% endfor %}
+        </select>
+        <button type="submit">Запази</button>
+    </form>
+</article>
+{% else %}
+<p>Няма заявки.</p>
+{% endfor %}
+{% endblock %}

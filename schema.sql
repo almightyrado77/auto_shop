@@ -4,6 +4,7 @@ CREATE TABLE IF NOT EXISTS users (
     password_hash VARCHAR2(255) NOT NULL,
     name          VARCHAR2(100) NOT NULL,
     phone         VARCHAR2(30),
+    is_admin      NUMBER(1) DEFAULT 0 NOT NULL CHECK (is_admin IN (0, 1)),
     created_at    TIMESTAMP DEFAULT SYSTIMESTAMP NOT NULL
 );
 

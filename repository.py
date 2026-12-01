@@ -206,6 +206,17 @@ def get_order_by_token(token):
             }
 
             cur.execute(
+                "SELECT p.name, oi.quantity, oi.unit_price "
+                "FROM order_items oi JOIN products p ON p.id = oi.product_id "
+                "WHERE oi.order_id = :1 ORDER BY oi.id",
+                [order["id"]],
+            )
+            order["lines"] = [
+                {"name": r[0], "quantity": r[1], "unit_price": r[2]}
+                for r in cur.fetchall()
+            ]
+
+            cur.execute(
                 "SELECT car_make, car_model, car_year, part_number, description "
                 "FROM part_requests WHERE order_id = :1 ORDER BY id",
                 [order["id"]],
@@ -213,16 +224,6 @@ def get_order_by_token(token):
             order["part_requests"] = [
                 {"make": r[0], "model": r[1], "year": r[2],
                  "part_number": r[3], "description": r[4]}
-                for r in cur.fetchall()
-            ]
-
-            cur.execute(
-                "SELECT car_make, car_model, car_year, description "
-                "FROM part_requests WHERE order_id = :1 ORDER BY id",
-                [order["id"]],
-            )
-            order["part_requests"] = [
-                {"make": r[0], "model": r[1], "year": r[2], "description": r[3]}
                 for r in cur.fetchall()
             ]
             return order
@@ -242,3 +243,120 @@ def create_part_request(user_id, contact_name, contact_email, contact_phone, dat
                 ],
             )
         conn.commit()
+
+def is_admin(user_id):
+    with get_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute("SELECT is_admin FROM users WHERE id = :1", [user_id])
+            row = cur.fetchone()
+    return row is not None and row[0] == 1
+
+
+def get_all_orders():
+    with get_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT id, created_at, status, total, contact_name "
+                "FROM orders ORDER BY created_at DESC"
+            )
+            return [
+                {"id": r[0], "created_at": r[1], "status": r[2],
+                 "total": r[3], "contact_name": r[4]}
+                for r in cur.fetchall()
+            ]
+
+
+def get_order_admin(order_id):
+    with get_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT id, created_at, status, total, address, phone, "
+                "contact_name, contact_email FROM orders WHERE id = :1",
+                [order_id],
+            )
+            row = cur.fetchone()
+            if row is None:
+                return None
+            order = {
+                "id": row[0], "created_at": row[1], "status": row[2],
+                "total": row[3], "address": row[4], "phone": row[5],
+                "contact_name": row[6], "contact_email": row[7],
+            }
+
+            cur.execute(
+                "SELECT p.name, oi.quantity, oi.unit_price "
+                "FROM order_items oi JOIN products p ON p.id = oi.product_id "
+                "WHERE oi.order_id = :1 ORDER BY oi.id",
+                [order_id],
+            )
+            order["lines"] = [
+                {"name": r[0], "quantity": r[1], "unit_price": r[2]}
+                for r in cur.fetchall()
+            ]
+
+            cur.execute(
+                "SELECT car_make, car_model, car_year, vin, part_number, description "
+                "FROM part_requests WHERE order_id = :1 ORDER BY id",
+                [order_id],
+            )
+            order["part_requests"] = [
+                {"make": r[0], "model": r[1], "year": r[2], "vin": r[3],
+                 "part_number": r[4], "description": r[5]}
+                for r in cur.fetchall()
+            ]
+            return order
+
+
+def set_order_status(order_id, status):
+    """Връща броя променени редове (0 = няма такава поръчка)."""
+    with get_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "UPDATE orders SET status = :1 WHERE id = :2", [status, order_id]
+            )
+            changed = cur.rowcount
+        conn.commit()
+    return changed
+
+
+def get_part_requests():
+    with get_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT id, created_at, status, contact_name, contact_email, "
+                "contact_phone, car_make, car_model, car_year, vin, part_number, "
+                "description, order_id FROM part_requests ORDER BY created_at DESC"
+            )
+            return [
+                {"id": r[0], "created_at": r[1], "status": r[2],
+                 "contact_name": r[3], "contact_email": r[4], "contact_phone": r[5],
+                 "make": r[6], "model": r[7], "year": r[8], "vin": r[9],
+                 "part_number": r[10], "description": r[11], "order_id": r[12]}
+                for r in cur.fetchall()
+            ]
+
+
+def set_part_request_status(request_id, status):
+    with get_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "UPDATE part_requests SET status = :1 WHERE id = :2",
+                [status, request_id],
+            )
+            changed = cur.rowcount
+        conn.commit()
+    return changed
+
+def get_orders_for_user(user_id):
+    with get_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT id, created_at, status, total, public_token "
+                "FROM orders WHERE user_id = :1 ORDER BY created_at DESC",
+                [user_id],
+            )
+            return [
+                {"id": r[0], "created_at": r[1], "status": r[2],
+                 "total": r[3], "token": r[4]}
+                for r in cur.fetchall()
+            ]
