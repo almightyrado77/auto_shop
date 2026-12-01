@@ -14,10 +14,11 @@ def get_products(category_id=None):
         SELECT p.id, p.name, p.price, p.stock, c.name
         FROM products p
         JOIN categories c ON c.id = p.category_id
+        WHERE p.is_active = 1
     """
     params = []
     if category_id is not None:
-        sql += " WHERE p.category_id = :1"
+        sql += " AND p.category_id = :1"
         params.append(category_id)
     sql += " ORDER BY p.name"
 
@@ -37,7 +38,7 @@ def get_product(product_id):
                 SELECT p.id, p.name, p.description, p.price, p.stock, c.id, c.name
                 FROM products p
                 JOIN categories c ON c.id = p.category_id
-                WHERE p.id = :1
+                WHERE p.id = :1 AND p.is_active = 1
                 """,
                 [product_id],
             )
@@ -72,7 +73,10 @@ def get_products_by_ids(ids):
         return {}
 
     placeholders = ", ".join(f":{i + 1}" for i in range(len(ids)))
-    sql = f"SELECT id, name, price, stock FROM products WHERE id IN ({placeholders})"
+    sql = (
+        f"SELECT id, name, price, stock FROM products "
+        f"WHERE is_active = 1 AND id IN ({placeholders})"
+    )
 
     with get_connection() as conn:
         with conn.cursor() as cur:
@@ -129,7 +133,7 @@ def create_order(user_id, contact_name, contact_email, token,
                 quantity = cart[product_id]
                 cur.execute(
                     "SELECT name, price, stock FROM products "
-                    "WHERE id = :1 FOR UPDATE",
+                    "WHERE id = :1 AND is_active = 1 FOR UPDATE",
                     [product_id],
                 )
                 row = cur.fetchone()
@@ -360,3 +364,96 @@ def get_orders_for_user(user_id):
                  "total": r[3], "token": r[4]}
                 for r in cur.fetchall()
             ]
+
+def get_all_products_admin():
+    with get_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT p.id, p.name, p.price, p.stock, p.is_active, c.name "
+                "FROM products p JOIN categories c ON c.id = p.category_id "
+                "ORDER BY p.name"
+            )
+            return [
+                {"id": r[0], "name": r[1], "price": r[2], "stock": r[3],
+                 "is_active": r[4] == 1, "category": r[5]}
+                for r in cur.fetchall()
+            ]
+
+
+def get_product_admin(product_id):
+    with get_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT id, category_id, name, description, price, stock "
+                "FROM products WHERE id = :1",
+                [product_id],
+            )
+            row = cur.fetchone()
+            if row is None:
+                return None
+            product = {
+                "id": row[0], "category_id": row[1], "name": row[2],
+                "description": row[3], "price": row[4], "stock": row[5],
+            }
+            cur.execute(
+                "SELECT attr_name, attr_value FROM product_attributes "
+                "WHERE product_id = :1 ORDER BY id",
+                [product_id],
+            )
+            product["attributes"] = [
+                {"name": r[0], "value": r[1]} for r in cur.fetchall()
+            ]
+            return product
+
+
+def _save_attributes(cur, product_id, attributes):
+    cur.execute("DELETE FROM product_attributes WHERE product_id = :1", [product_id])
+    for attr_name, attr_value in attributes:
+        cur.execute(
+            "INSERT INTO product_attributes (product_id, attr_name, attr_value) "
+            "VALUES (:1, :2, :3)",
+            [product_id, attr_name, attr_value],
+        )
+
+
+def create_product(category_id, name, description, price, stock, attributes):
+    with get_connection() as conn:
+        with conn.cursor() as cur:
+            new_id = cur.var(int)
+            cur.execute(
+                "INSERT INTO products (category_id, name, description, price, stock) "
+                "VALUES (:1, :2, :3, :4, :5) RETURNING id INTO :6",
+                [category_id, name, description, price, stock, new_id],
+            )
+            product_id = new_id.getvalue()[0]
+            _save_attributes(cur, product_id, attributes)
+        conn.commit()
+    return product_id
+
+
+def update_product(product_id, category_id, name, description, price, stock, attributes):
+    """Връща False, ако няма такъв продукт."""
+    with get_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "UPDATE products SET category_id = :1, name = :2, description = :3, "
+                "price = :4, stock = :5 WHERE id = :6",
+                [category_id, name, description, price, stock, product_id],
+            )
+            if cur.rowcount == 0:
+                return False
+            _save_attributes(cur, product_id, attributes)
+        conn.commit()
+    return True
+
+
+def set_product_active(product_id, active):
+    with get_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "UPDATE products SET is_active = :1 WHERE id = :2",
+                [active, product_id],
+            )
+            changed = cur.rowcount
+        conn.commit()
+    return changed

@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+
+{% block title %}Продукти{% endblock %}
+
+{% block content %}
+<h1>Продукти</h1>
+<p>
+    <a class="button" href="{{ url_for('admin_product_new') }}">Нов продукт</a>
+    <a href="{{ url_for('admin_orders') }}">Поръчки</a>
+</p>
+
+<table class="cart">
+    <tr><th>Име</th><th>Категория</th><th>Цена</th><th>Наличност</th><th>Статус</th><th></th></tr>
+    {% for p in products %}
+    <tr>
+        <td>{{ p.name }}</td>
+        <td>{{ p.category }}</td>
+        <td>{{ "%.2f"|format(p.price) }} €</td>
+        <td>{{ p.stock }}</td>
+        <td>{{ 'Активен' if p.is_active else 'Скрит' }}</td>
+        <td>
+            <a href="{{ url_for('admin_product_edit', product_id=p.id) }}">Редактирай</a>
+            <form method="post" action="{{ url_for('admin_product_active', product_id=p.id) }}" class="inline">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="active" value="{{ 0 if p.is_active else 1 }}">
+                <button type="submit">{{ 'Скрий' if p.is_active else 'Покажи' }}</button>
+            </form>
+        </td>
+    </tr>
+    {% endfor %}
+</table>
+{% endblock %}

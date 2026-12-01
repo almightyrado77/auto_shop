@@ -1,4 +1,5 @@
 import re
+from decimal import Decimal, InvalidOperation
 
 def has_meaningful_text(text, min_letters=4):
     """Проверява, че текстът прилича на описание, а не на числа или боклук.
@@ -39,3 +40,33 @@ def looks_like_part_number(value):
     if cleaned.isdigit() and (len(cleaned) < 7 or _is_simple_sequence(cleaned)):
         return False
     return True
+
+def parse_price(text):
+    """Връща Decimal или None. Позволява 0-100000 с до 2 знака след запетаята."""
+    try:
+        value = Decimal(text.strip().replace(",", "."))
+    except InvalidOperation:
+        return None
+    if not value.is_finite() or value < 0 or value > 100000:
+        return None
+    if value.as_tuple().exponent < -2:
+        return None
+    return value
+
+
+def parse_attributes(text):
+    """Чете редове във вид „Име: стойност“. Връща (списък, грешки)."""
+    attributes, errors = [], []
+    for line in text.splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        name, sep, value = line.partition(":")
+        name, value = name.strip(), value.strip()
+        if not sep or not name or not value or len(name) > 100 or len(value) > 200:
+            errors.append(f"Характеристиката „{line[:40]}“ трябва да е във вида „Име: стойност“.")
+            continue
+        attributes.append((name, value))
+    if len(attributes) > 20:
+        errors.append("Максимум 20 характеристики.")
+    return attributes, errors

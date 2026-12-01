@@ -13,8 +13,9 @@
             {% if session.get('user_id') %}
                 <span>{{ session.get('user_name') }}</span>
                 <a href="{{ url_for('my_orders') }}">Моите поръчки</a>
-                {% if session.get('is_admin') %}
+                {% if is_admin %}
                     <a href="{{ url_for('admin_orders') }}">Админ</a>
+                    <a href="{{ url_for('admin_products') }}">Продукти</a>
                 {% endif %}
                 <form method="post" action="{{ url_for('logout') }}" class="inline">
                     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">

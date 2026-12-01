@@ -8,7 +8,8 @@ from flask import (Flask, abort, redirect, render_template, request,
 from flask_wtf.csrf import CSRFProtect
 from werkzeug.security import check_password_hash, generate_password_hash
 
-from validation import has_meaningful_text, looks_like_part_number
+from validation import (has_meaningful_text, looks_like_part_number,
+                        parse_attributes, parse_price)
 import repository
 from cart import build_cart
 
@@ -100,8 +101,12 @@ def parse_part_request(form):
     return data, errors
 
 @app.context_processor
-def inject_cart_count():
-    return {"cart_count": sum(session.get("cart", {}).values())}
+def inject_globals():
+    user_id = session.get("user_id")
+    return {
+        "cart_count": sum(session.get("cart", {}).values()),
+        "is_admin": bool(user_id) and repository.is_admin(user_id),
+    }
 
 
 @app.route("/")
@@ -397,6 +402,94 @@ def admin_request_status(request_id):
 def my_orders():
     orders = repository.get_orders_for_user(session["user_id"])
     return render_template("orders.html", orders=orders)
+
+def product_form(product):
+    categories = repository.get_categories()
+
+    if request.method == "GET":
+        form = {}
+        if product:
+            form = {
+                "name": product["name"],
+                "category_id": product["category_id"],
+                "price": f"{product['price']:.2f}",
+                "stock": product["stock"],
+                "description": product["description"] or "",
+                "attributes": "\n".join(
+                    f"{a['name']}: {a['value']}" for a in product["attributes"]
+                ),
+            }
+        return render_template(
+            "admin_product_form.html",
+            product=product, categories=categories, errors=[], form=form,
+        )
+
+    errors = []
+    name = request.form.get("name", "").strip()
+    description = request.form.get("description", "").strip() or None
+    price = parse_price(request.form.get("price", ""))
+    stock = request.form.get("stock", type=int)
+    category_id = request.form.get("category_id", type=int)
+    attributes, attr_errors = parse_attributes(request.form.get("attributes", ""))
+    errors.extend(attr_errors)
+
+    if not 2 <= len(name) <= 200:
+        errors.append("Името е между 2 и 200 символа.")
+    if description and len(description) > 2000:
+        errors.append("Описанието е до 2000 символа.")
+    if price is None:
+        errors.append("Цената е число от 0 до 100000 с до 2 знака след запетаята.")
+    if stock is None or not 0 <= stock <= 999999:
+        errors.append("Наличността е цяло число от 0 до 999999.")
+    if category_id not in {c["id"] for c in categories}:
+        errors.append("Избери категория от списъка.")
+
+    if errors:
+        return render_template(
+            "admin_product_form.html",
+            product=product, categories=categories, errors=errors, form=request.form,
+        )
+
+    if product is None:
+        repository.create_product(category_id, name, description, price, stock, attributes)
+    else:
+        if not repository.update_product(
+            product["id"], category_id, name, description, price, stock, attributes
+        ):
+            abort(404)
+    return redirect(url_for("admin_products"))
+
+
+@app.get("/admin/products")
+@admin_required
+def admin_products():
+    return render_template(
+        "admin_products.html", products=repository.get_all_products_admin()
+    )
+
+
+@app.route("/admin/products/new", methods=["GET", "POST"])
+@admin_required
+def admin_product_new():
+    return product_form(None)
+
+
+@app.route("/admin/products/<int:product_id>/edit", methods=["GET", "POST"])
+@admin_required
+def admin_product_edit(product_id):
+    product = repository.get_product_admin(product_id)
+    if product is None:
+        abort(404)
+    return product_form(product)
+
+
+@app.post("/admin/products/<int:product_id>/active")
+@admin_required
+def admin_product_active(product_id):
+    active = 1 if request.form.get("active") == "1" else 0
+    if repository.set_product_active(product_id, active) == 0:
+        abort(404)
+    return redirect(url_for("admin_products"))
 
 @app.errorhandler(404)
 def not_found(error):

@@ -20,6 +20,7 @@ CREATE TABLE IF NOT EXISTS products (
     description VARCHAR2(2000),
     price       NUMBER(10, 2) NOT NULL CHECK (price >= 0),
     stock       NUMBER(6) DEFAULT 0 NOT NULL CHECK (stock >= 0),
+    is_active   NUMBER(1) DEFAULT 1 NOT NULL CHECK (is_active IN (0, 1)),
     image       VARCHAR2(255)
 );
 

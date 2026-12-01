@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+
+{% block title %}{{ 'Редакция на продукт' if product else 'Нов продукт' }}{% endblock %}
+
+{% block content %}
+<p><a href="{{ url_for('admin_products') }}">&larr; Продукти</a></p>
+<h1>{{ 'Редакция на продукт' if product else 'Нов продукт' }}</h1>
+
+{% if errors %}
+<ul class="errors">
+    {% for e in errors %}<li>{{ e }}</li>{% endfor %}
+</ul>
+{% endif %}
+
+<form method="post" class="auth-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+    <label>Име
+        <input type="text" name="name" value="{{ form.get('name', '') }}" maxlength="200" required>
+    </label>
+    <label>Категория
+        <select name="category_id" required>
+            {% for c in categories %}
+            <option value="{{ c.id }}" {% if form.get('category_id')|string == c.id|string %}selected{% endif %}>{{ c.name }}</option>
+            {% endfor %}
+        </select>
+    </label>
+    <label>Цена (€)
+        <input type="text" inputmode="decimal" name="price" value="{{ form.get('price', '') }}" required>
+    </label>
+    <label>Наличност
+        <input type="number" name="stock" value="{{ form.get('stock', 0) }}" min="0" max="999999" required>
+    </label>
+    <label>Описание
+        <textarea name="description" rows="4" maxlength="2000">{{ form.get('description', '') }}</textarea>
+    </label>
+    <label>Характеристики (по една на ред, във вид „Име: стойност“)
+        <textarea name="attributes" rows="6" placeholder="Вискозитет: 5W-30&#10;Обем: 5 л">{{ form.get('attributes', '') }}</textarea>
+    </label>
+
+    <button type="submit">Запази</button>
+</form>
+{% endblock %}
